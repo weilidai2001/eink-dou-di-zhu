@@ -1,0 +1,11 @@
+{
+  "name": "eink-dou-di-zhu",
+  "private": true,
+  "type": "module",
+  "description": "Dou Dizhu (Fight the Landlord) for one to three players over the internet, made for black-and-white e-ink tablets and laptops.",
+  "scripts": {
+    "test": "node --test tests/*.test.mjs",
+    "start": "python3 -m http.server 8651"
+  },
+  "license": "MIT"
+}

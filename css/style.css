@@ -366,7 +366,7 @@ button.big {
   height: 100%;
   overflow: hidden;
   --mw: 34px;
-  --cw: 60px;
+  --w: 60px;
 }
 
 .landscape #play {
@@ -476,11 +476,6 @@ button.big {
   font-weight: 800;
 }
 
-.count .card {
-  margin-right: 6px;
-  --mw: 18px;
-}
-
 .count.warn {
   background: #000;
   color: #fff;
@@ -503,7 +498,7 @@ button.big {
 
 .opp-play,
 .mine-play {
-  min-height: calc(var(--mw) * 1.38 + 12px);
+  min-height: calc(var(--mw) * 1.4 + 12px);
   padding: 4px 6px 6px;
 }
 
@@ -524,53 +519,296 @@ button.big {
   font-weight: 600;
 }
 
-/* ---- cards --------------------------------------------------------------------------- */
+/* ---- cards ---------------------------------------------------------------------------
+   Card faces are the "A2 Classic, bigger" design from eink-pao-de-kuai. */
 
+/* A classic playing card, drawn in em of the card's width: app.js sets --w on the hand,
+   and played cards use --mw. A corner
+   index at both ends, pips laid out as on a printed card and framed court cards, with the rank
+   and pips as big as they fit. Rows under 64 px are .compact: no pips, bigger corner indexes. */
 .card {
-  position: relative;
   display: inline-block;
   vertical-align: top;
-  width: var(--cw);
-  height: calc(var(--cw) * 1.38);
-  min-height: 0;
-  margin: 0 2px 8px;
-  padding: 0;
+  position: relative;
+  font-size: 60px;
+  font-size: var(--w, 60px);
+  width: 1em;
+  height: 1.4em;
+  margin: 0 3px;
   border: 2px solid #000;
-  border-radius: 7px;
+  border-radius: 0.09em;
   background: #fff;
   color: #000;
-  text-align: center;
-  line-height: 1;
-  overflow: hidden;
-}
-
-.card .r {
-  display: block;
-  margin-top: 12%;
-  font-size: calc(var(--cw) * 0.56);
   font-weight: 800;
-  letter-spacing: -0.02em;
+  line-height: 1;
+  text-align: left;
+  overflow: hidden;
+  cursor: pointer;
+  touch-action: manipulation;
 }
 
-.card .r.ten {
-  font-size: calc(var(--cw) * 0.46);
-  letter-spacing: -0.08em;
-  margin-top: 18%;
+/* Picked cards turn black: the clearest change an e-ink panel can show. */
+.card.sel {
+  background: #000;
+  color: #fff;
 }
 
-.card .s {
+.card .pip,
+.card .star {
   display: block;
-  margin-top: 6%;
-  font-size: calc(var(--cw) * 0.34);
-  font-weight: 600;
+  width: 1em;
+  height: 1em;
+  fill: currentColor;
 }
 
-/* Hand cards are buttons: keep the button look out of them. */
+/* Hearts and diamonds are hollow: red on a colour screen, and still unlike spades and clubs on
+   e-ink, where red is just dark grey. */
+.card .rs {
+  color: #c00000;
+  fill: #fff;
+  stroke: currentColor;
+  stroke-width: 12;
+  stroke-linejoin: round;
+}
+
+.card.sel .rs {
+  color: #fff;
+  fill: #000;
+}
+
+/* Corner indexes: rank over suit, the second one upside down. */
+.card .ix {
+  position: absolute;
+  top: 0.04em;
+  left: 0.03em;
+  width: 0.26em;
+  text-align: center;
+}
+
+.card .ix.br {
+  top: auto;
+  left: auto;
+  bottom: 0.04em;
+  right: 0.03em;
+  transform: rotate(180deg);
+}
+
+.card .ix b {
+  display: block;
+  font-size: 0.3em;
+  letter-spacing: -0.04em;
+}
+
+.card .ix b.ten {
+  letter-spacing: -0.12em;
+  margin-left: -0.03em;
+  transform: scaleX(0.64);
+}
+
+.card .ix .pip {
+  width: 0.17em;
+  height: 0.17em;
+  margin: 0.02em auto 0;
+}
+
+/* The pips, placed by app.js as fractions of this field. 9 and 10 need smaller ones to fit. */
+.card .field {
+  position: absolute;
+  left: 0.355em;
+  right: 0.355em;
+  top: 0.26em;
+  bottom: 0.26em;
+}
+
+.card .spot {
+  position: absolute;
+  width: 0.2em;
+  height: 0.2em;
+  margin: -0.1em 0 0 -0.1em;
+}
+
+.card.r9 .spot,
+.card.r10 .spot {
+  width: 0.17em;
+  height: 0.17em;
+  margin: -0.085em 0 0 -0.085em;
+}
+
+.card .dn {
+  transform: rotate(180deg);
+}
+
+.card .ace {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: 0.5em;
+  height: 0.5em;
+  margin: -0.25em 0 0 -0.25em;
+}
+
+/* J, Q, K: a double frame around a serif letter, with a suit above and below. */
+.card .court {
+  position: absolute;
+  left: -0.05em;
+  right: -0.05em;
+  top: -0.1em;
+  bottom: -0.1em;
+  border: 2px solid currentColor;
+  border-radius: 0.03em;
+}
+
+.card .court::before {
+  content: '';
+  position: absolute;
+  top: 0.025em;
+  left: 0.025em;
+  right: 0.025em;
+  bottom: 0.025em;
+  border: 1px solid currentColor;
+}
+
+.card .cl {
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: 50%;
+  margin-top: -0.6em;
+  text-align: center;
+  font: 700 0.38em/1.2 Georgia, 'Noto Serif', 'Droid Serif', 'Times New Roman', serif;
+}
+
+.card .cs {
+  position: absolute;
+  left: 50%;
+  top: 0.08em;
+  width: 0.14em;
+  height: 0.14em;
+  margin-left: -0.07em;
+}
+
+.card .cs.dn {
+  top: auto;
+  bottom: 0.08em;
+}
+
+/* Jokers: JOKER down both corners, and a star that doesn't rely on colour: solid for the big
+   joker, an outline for the small one. */
+.card.joker .ix b {
+  font-size: 0.16em;
+  letter-spacing: 0;
+}
+
+.card .jstar {
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: 50%;
+  margin-top: -0.25em;
+  text-align: center;
+}
+
+.card .jstar .star {
+  width: 0.4em;
+  height: 0.4em;
+  margin: 0 auto;
+}
+
+.card .jstar span {
+  display: block;
+  margin-top: 0.04em;
+  font-size: 0.13em;
+  letter-spacing: 0.02em;
+}
+
+.card.joker.big .star {
+  color: #c00000;
+  stroke: currentColor;
+  stroke-width: 4;
+  stroke-linejoin: round;
+}
+
+.card.joker.small .star {
+  fill: #fff;
+  stroke: currentColor;
+  stroke-width: 10;
+  stroke-linejoin: round;
+}
+
+.card.sel.joker .star {
+  color: #fff;
+}
+
+.card.sel.joker.small .star {
+  fill: #000;
+}
+
+/* Compact: just the two corner indexes, as big as they go. */
+.compact .card .field,
+.compact .card.joker .ix {
+  display: none;
+}
+
+.compact .card .ix {
+  top: 0.03em;
+  left: 0.04em;
+  width: 0.42em;
+}
+
+.compact .card .ix.br {
+  top: auto;
+  left: auto;
+  bottom: 0.03em;
+  right: 0.04em;
+}
+
+.compact .card .ix b {
+  font-size: 0.48em;
+}
+
+.compact .card .ix b.ten {
+  transform: scaleX(0.72);
+}
+
+.compact .card .ix .pip {
+  width: 0.3em;
+  height: 0.3em;
+}
+
+.compact .card .rs {
+  stroke-width: 17;
+}
+
+.compact .card .jstar {
+  margin-top: -0.5em;
+}
+
+.compact .card .jstar .star {
+  width: 0.66em;
+  height: 0.66em;
+}
+
+.compact .card .jstar span {
+  font-size: 0.24em;
+  letter-spacing: 0;
+}
+
+/* In this game the hand's cards are buttons and played cards are small spans. */
+button.card {
+  min-height: 0;
+  padding: 0;
+  margin: 0 2px 8px;
+  border-width: 2px;
+  border-radius: 0.09em;
+  font-size: var(--w, 60px);
+}
+
 button.card:active {
   background: #fff;
   color: #000;
 }
 
+/* Picked cards also rise a little, so a pick reads even before the panel finishes refreshing. */
 .card.sel,
 button.card.sel:active {
   background: #000;
@@ -582,10 +820,10 @@ button.card.sel:active {
 .card.new::after {
   content: '';
   position: absolute;
-  top: 4px;
-  right: 4px;
-  width: 9px;
-  height: 9px;
+  top: 0.06em;
+  right: 0.06em;
+  width: 0.13em;
+  height: 0.13em;
   border-radius: 50%;
   background: #000;
 }
@@ -595,28 +833,19 @@ button.card.sel:active {
 }
 
 .card.mini {
-  width: var(--mw);
-  height: calc(var(--mw) * 1.38);
+  font-size: var(--mw, 34px);
   margin: 0 2px 3px 0;
-  border-width: 2px;
-  border-radius: 5px;
-}
-
-.card.mini .r {
-  font-size: calc(var(--mw) * 0.56);
-}
-
-.card.mini .r.ten {
-  font-size: calc(var(--mw) * 0.46);
-}
-
-.card.mini .s {
-  font-size: calc(var(--mw) * 0.34);
+  cursor: default;
 }
 
 .card.back {
   background: #000;
   box-shadow: inset 0 0 0 2px #fff;
+}
+
+.count .card.mini {
+  font-size: 18px;
+  margin-right: 6px;
 }
 
 .minis {
@@ -649,6 +878,11 @@ button.card.sel:active {
 .landscape #mid {
   flex-direction: column;
   flex-wrap: nowrap;
+}
+
+/* In a column the message's 260px basis would be a height: let it take only what it needs. */
+.landscape #msg {
+  flex: 0 0 auto;
 }
 
 #kitty {

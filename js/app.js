@@ -1,7 +1,7 @@
 // The interface: screens, the card table, taps, and the room connection.
 // E-ink rules of thumb: no animation, no hover, big targets, and only repaint what changed.
 
-import { BJ, LABELS, NAMES, SJ, SUITS, counts, problem, rankOf, reading, sortCards, suitOf } from './cards.js';
+import { BJ, LABELS, NAMES, SJ, counts, problem, rankOf, reading, sortCards, suitOf } from './cards.js';
 import { hints } from './ai.js';
 import { seeFor, stake } from './game.js';
 import { Guest, Host, cleanName, newRoom } from './room.js';
@@ -22,6 +22,7 @@ let guest = null;
 let relay = null;
 let beat = null;
 let aiTimer = null;
+let autoTimer = null;
 let view = 'home'; // outside a room: 'home' | 'join'
 let helpOpen = false;
 let joinCode = '';
@@ -73,7 +74,7 @@ function load() {
   }
   if (!d || d.v !== 1) d = { v: 1 };
   if (!d.name) d.name = ANIMALS[Math.floor(Math.random() * ANIMALS.length)];
-  d.settings = Object.assign({ counter: false, bigFirst: false }, d.settings);
+  d.settings = Object.assign({ counter: false, bigFirst: false, autoPass: false }, d.settings);
   if (d.skill !== 'normal') d.skill = 'easy';
   if (!d.mode || (d.mode !== 'guest' && !d.room) || (d.mode === 'guest' && !d.code)) {
     d.mode = null;
@@ -104,6 +105,7 @@ function online() {
 }
 
 function startLocal() {
+  closeRoom(); // never let an old room's save overwrite the new one
   store.mode = 'local';
   store.code = null;
   store.id = 'h' + randomId();
@@ -115,6 +117,7 @@ function startLocal() {
 }
 
 function startHost() {
+  closeRoom(); // never let an old room's save overwrite the new one
   store.mode = 'host';
   store.code = String(1000 + Math.floor(Math.random() * 9000));
   store.id = 'h' + randomId();
@@ -125,6 +128,7 @@ function startHost() {
 }
 
 function startGuest(code) {
+  closeRoom(); // never let an old room's save overwrite the new one
   store.mode = 'guest';
   store.code = code;
   store.id = 'g' + randomId();
@@ -190,6 +194,8 @@ function closeRoom() {
   beat = null;
   if (aiTimer) clearTimeout(aiTimer);
   aiTimer = null;
+  if (autoTimer) clearTimeout(autoTimer);
+  autoTimer = null;
   if (relay) relay.stop();
   relay = null;
   host = null;
@@ -278,12 +284,79 @@ function send(a) {
 
 // ---- cards -----------------------------------------------------------------------
 
+// Card faces are the "A2 Classic, bigger" design from eink-pao-de-kuai: a corner index at both
+// ends and pips laid out as on a printed card. Suits are drawn, not font glyphs, so they look the
+// same on every device (and never turn into colour emoji), and hearts and diamonds are hollow so
+// e-ink tells them apart without red. Shapes on a 100 x 100 grid; every subpath runs clockwise so
+// the club's parts merge. Suit order matches cards.js: spade, heart, club, diamond.
+const SUIT_PATHS = [
+  'M50 4C62 22 94 38 94 62C94 76 84 84 72 84C63 84 57 80 53 74C54 84 58 90 66 95L34 95C42 90 46 84 47 74C43 80 37 84 28 84C16 84 6 76 6 62C6 38 38 22 50 4Z',
+  'M50 92C34 76 6 60 6 34C6 18 17 8 30 8C40 8 47 14 50 22C53 14 60 8 70 8C83 8 94 18 94 34C94 60 66 76 50 92Z',
+  'M50 7a20 20 0 1 1 0 40a20 20 0 1 1 0-40ZM27 38a20 20 0 1 1 0 40a20 20 0 1 1 0-40ZM73 38a20 20 0 1 1 0 40a20 20 0 1 1 0-40ZM40 42L60 42L63 62L37 62ZM53 60C53 78 56 88 64 95L36 95C44 88 47 78 47 60Z',
+  'M50 4C60 22 72 36 87 50C72 64 60 78 50 96C40 78 28 64 13 50C28 36 40 22 50 4Z',
+];
+
+const CARD_STAR =
+  '<svg class="star" viewBox="-6 -6 112 112" aria-hidden="true">' +
+  '<path d="M50 6l12.6 27.5 30.1 3.3-22.4 20.3 6.2 29.6L50 71.6 23.5 86.7l6.2-29.6L7.3 36.8l30.1-3.3z"/></svg>';
+
+// Where the pips of 2 ... 10 go, as [x, y] fractions of the pip field. Pips below the middle are
+// upside down, as on a printed card.
+const SPOTS = {
+  2: [[0.5, 0], [0.5, 1]],
+  3: [[0.5, 0], [0.5, 0.5], [0.5, 1]],
+  4: [[0, 0], [1, 0], [0, 1], [1, 1]],
+  5: [[0, 0], [1, 0], [0.5, 0.5], [0, 1], [1, 1]],
+  6: [[0, 0], [1, 0], [0, 0.5], [1, 0.5], [0, 1], [1, 1]],
+  7: [[0, 0], [1, 0], [0.5, 0.25], [0, 0.5], [1, 0.5], [0, 1], [1, 1]],
+  8: [[0, 0], [1, 0], [0.5, 0.25], [0, 0.5], [1, 0.5], [0.5, 0.75], [0, 1], [1, 1]],
+  9: [[0, 0], [1, 0], [0, 1 / 3], [1, 1 / 3], [0.5, 0.5], [0, 2 / 3], [1, 2 / 3], [0, 1], [1, 1]],
+  10: [[0, 0], [1, 0], [0.5, 1 / 6], [0, 1 / 3], [1, 1 / 3], [0, 2 / 3], [1, 2 / 3], [0.5, 5 / 6], [0, 1], [1, 1]],
+};
+
+function suitSVG(s, cls, style) {
+  const red = s === 1 || s === 3;
+  return (
+    '<svg class="pip' + (red ? ' rs' : '') + (cls ? ' ' + cls : '') + '"' + (style ? ' style="' + style + '"' : '') +
+    ' viewBox="-8 -8 116 116" aria-hidden="true"><path d="' + SUIT_PATHS[s] + '"/></svg>'
+  );
+}
+
+// The card element's classes: the rank (9s and 10s get smaller pips), red suits, jokers.
+function cardClass(card) {
+  const r = rankOf(card);
+  if (r >= SJ) return 'card joker ' + (r === BJ ? 'big' : 'small');
+  const s = suitOf(card);
+  return 'card r' + LABELS[r] + (s === 1 || s === 3 ? ' red' : '');
+}
+
+// What goes inside a card. Everything is a span, so it may sit inside a button.
 function faceHTML(card) {
   const r = rankOf(card);
-  if (r === BJ) return '<span class="r">★</span><span class="s">BIG</span>';
-  if (r === SJ) return '<span class="r">☆</span><span class="s">small</span>';
-  return '<span class="r' + (r === 7 ? ' ten' : '') + '">' + LABELS[r] + '</span><span class="s">' + SUITS[suitOf(card)] + '</span>';
+  if (r >= SJ) {
+    const word = '<b>J</b><b>O</b><b>K</b><b>E</b><b>R</b>';
+    return (
+      '<span class="ix">' + word + '</span><span class="ix br">' + word + '</span>' +
+      '<span class="jstar">' + CARD_STAR + '<span>' + (r === BJ ? 'BIG' : 'SMALL') + '</span></span>'
+    );
+  }
+  const lab = LABELS[r];
+  const s = suitOf(card);
+  const index = '<b' + (lab === '10' ? ' class="ten"' : '') + '>' + lab + '</b>' + suitSVG(s);
+  let field;
+  if (lab === 'A') field = suitSVG(s, 'ace');
+  else if (lab === 'J' || lab === 'Q' || lab === 'K') {
+    field = '<span class="court">' + suitSVG(s, 'cs') + '<span class="cl">' + lab + '</span>' + suitSVG(s, 'cs dn') + '</span>';
+  } else {
+    field = SPOTS[lab]
+      .map((p) => suitSVG(s, p[1] > 0.5 ? 'spot dn' : 'spot', 'left:' + Math.round(p[0] * 1000) / 10 + '%;top:' + Math.round(p[1] * 1000) / 10 + '%'))
+      .join('');
+  }
+  return '<span class="ix">' + index + '</span><span class="ix br">' + index + '</span><span class="field">' + field + '</span>';
 }
+
+// Below this width a card has no room for pips: it shows just its two corner indexes, bigger.
+const COMPACT = 64;
 
 function cardLabel(card) {
   const r = rankOf(card);
@@ -294,9 +367,9 @@ function cardLabel(card) {
 
 function miniHTML(cards, cls) {
   return (
-    '<div class="minis' + (cls ? ' ' + cls : '') + '">' +
+    '<div class="minis compact' + (cls ? ' ' + cls : '') + '">' +
     sortCards(cards)
-      .map((c) => '<span class="card mini">' + faceHTML(c) + '</span>')
+      .map((c) => '<span class="' + cardClass(c) + ' mini" aria-label="' + cardLabel(c) + '">' + faceHTML(c) + '</span>')
       .join('') +
     '</div>'
   );
@@ -472,7 +545,7 @@ function saidHTML(v, i) {
   }
   if (v.phase === 'over') {
     const left = v.hands ? v.hands[i] : [];
-    if (!left.length) return '<span class="said">Out! ✔</span>';
+    if (!left.length) return '<span class="said">Out!</span>';
     return '<span class="cap">Left:</span>' + miniHTML(left, 'left');
   }
   const t = shownTrick(v);
@@ -617,7 +690,7 @@ function renderPlay() {
   const cards = ordered(v.hand)
     .map(
       (c) =>
-        '<button type="button" class="card' + (sel.indexOf(c) >= 0 ? ' sel' : '') + (fresh.indexOf(c) >= 0 ? ' new' : '') + '" data-c="' + c +
+        '<button type="button" class="' + cardClass(c) + (sel.indexOf(c) >= 0 ? ' sel' : '') + (fresh.indexOf(c) >= 0 ? ' new' : '') + '" data-c="' + c +
         '" aria-pressed="' + (sel.indexOf(c) >= 0) + '" aria-label="' + cardLabel(c) + '">' + faceHTML(c) + '</button>',
     )
     .join('');
@@ -649,7 +722,29 @@ function renderPlay() {
       { act: 'play', label: 'Play', disabled: !myTurn || !sel.length, primary: Boolean(myTurn && valid) },
     ];
   }
+  scheduleAutoPass(myTurn && follow && !canBeat);
   return { status, on: myTurn, actions };
+}
+
+// "Pass for me when I can't beat" (menu): pass after a pause long enough to see the play.
+function scheduleAutoPass(want) {
+  if (!want || !store.settings.autoPass) {
+    if (autoTimer) clearTimeout(autoTimer);
+    autoTimer = null;
+    return;
+  }
+  if (autoTimer) return;
+  autoTimer = setTimeout(() => {
+    autoTimer = null;
+    const st = state();
+    if (!st || !st.view || st.pending) return;
+    const v = st.view;
+    if (v.phase === 'play' && v.turn === st.seat && follows(st) && !hasAnswer(st)) {
+      sel = [];
+      send({ k: 'pass' });
+      render();
+    }
+  }, 1500);
 }
 
 function hasAnswer(st) {
@@ -677,7 +772,8 @@ function message(st, myTurn, follow, canBeat) {
   }
   if (myTurn && follow) {
     const what = nameOf(st, v.last.seat) + ' played ' + comboName(v.last.cards, null) + '.';
-    return canBeat ? what + ' Beat it, or pass.' : what + ' You can’t beat it: tap Pass.';
+    if (canBeat) return what + ' Beat it, or pass.';
+    return what + (store.settings.autoPass ? ' You can’t beat it, so you pass.' : ' You can’t beat it: tap Pass.');
   }
   if (myTurn) {
     const t = v.prev.length ? 'Everyone passed, so you start. ' : '';
@@ -728,7 +824,7 @@ function layout() {
   for (let rows = 1; rows <= 3; rows++) {
     const perRow = Math.ceil(n / rows);
     const byW = Math.floor(availW / perRow) - 4;
-    const byH = Math.floor((availH / rows - 14) / 1.38);
+    const byH = Math.floor((availH / rows - 14) / 1.4);
     const w = Math.min(byW, byH, 100);
     if (w > best + (rows === 3 ? 12 : 6)) {
       best = w;
@@ -736,11 +832,13 @@ function layout() {
     }
   }
   const cw = Math.max(34, best);
-  setVar($('#hand'), '--cw', cw);
+  setVar($('#hand'), '--w', cw);
+  toggle($('#hand'), 'compact', cw < COMPACT);
   setVar($('#hand'), '--per', Math.ceil(n / bestRows));
-  // Played cards are smaller; panels hold up to ten in a row.
-  const panelW = landscape ? W / 2 - 24 : W / 2 - 20;
-  const mw = Math.max(22, Math.min(46, Math.floor(panelW / 10) - 3, Math.floor(cw * 0.62)));
+  // Played cards are smaller (the compact face: just the corner number and suit); panels hold
+  // eight in a row, and longer plays wrap.
+  const panelW = landscape ? W / 3 - 24 : W / 2 - 24;
+  const mw = Math.max(26, Math.min(52, Math.floor(panelW / 8) - 3, Math.floor(cw * 0.66)));
   setVar(app, '--mw', mw);
 }
 
@@ -879,6 +977,7 @@ async function openMenu() {
     });
   }
   items.push(['counter', 'Card counter: ' + (store.settings.counter ? 'on' : 'off')]);
+  items.push(['auto', 'Pass for me when I can’t beat: ' + (store.settings.autoPass ? 'on' : 'off')]);
   items.push(['order', store.settings.bigFirst ? 'Show small cards first' : 'Show big cards first']);
   items.push(['flash', 'Clear ghosting']);
   items.push(['leave', store.mode === 'local' ? 'Quit to the start' : 'Leave the game']);
@@ -895,8 +994,9 @@ async function openMenu() {
     store.skill = host.room.opts.skill;
     save();
   } else if (pick && pick.indexOf('free') === 0) host.freeSeat(Number(pick.slice(4)));
-  else if (pick === 'counter') {
-    store.settings.counter = !store.settings.counter;
+  else if (pick === 'counter' || pick === 'auto') {
+    if (pick === 'counter') store.settings.counter = !store.settings.counter;
+    else store.settings.autoPass = !store.settings.autoPass;
     save();
     render();
   } else if (pick === 'order') {
@@ -1128,6 +1228,17 @@ function init() {
   else render();
 
   if ('serviceWorker' in navigator && location.protocol === 'https:') {
+    // When a new version takes over, reload once so every device runs the same code (as in
+    // eink-pao-de-kuai). The game is saved, so a reload mid-game is safe. No reload on the very
+    // first visit, when there is no old version.
+    if (navigator.serviceWorker.controller) {
+      let reloading = false;
+      navigator.serviceWorker.addEventListener('controllerchange', () => {
+        if (reloading) return;
+        reloading = true;
+        location.reload();
+      });
+    }
     navigator.serviceWorker.register('./sw.js').catch(() => {});
   }
 }

@@ -1,6 +1,6 @@
 // Fast start on a slow e-ink browser: serve the app shell from cache, refresh it in the background.
 // Playing with computers works offline; playing with friends needs the network.
-const CACHE = 'eink-doudizhu-v1';
+const CACHE = 'eink-doudizhu-v2';
 const ASSETS = [
   './',
   './index.html',

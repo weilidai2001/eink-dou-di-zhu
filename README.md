@@ -9,8 +9,13 @@ tablet (Boox Note Air 2) and laptops. Static files, no build step, no server of 
 - **Host a game for friends**: other devices tap **Join** and enter the four-digit room code;
   computers fill any empty seat, so 2 people + 1 computer or 3 people both work.
 
-Built for e-ink: pure black and white, no animation, big cards, tap-only. **Hint** suggests plays,
-an optional card counter shows what's still out, and **Menu → Clear ghosting** flashes the panel.
+Built for e-ink: pure black and white, no animation, tap-only. Cards use the "Classic, bigger"
+face from [eink-pao-de-kuai](https://github.com/weilidai2001/eink-pao-de-kuai): a big number in both
+corners and pips as on a printed deck, with suits drawn as shapes (hearts and diamonds hollow, so
+they differ from spades and clubs without colour). Small cards on the table show just the corner
+number. Picked cards turn black. **Hint** suggests plays; the menu has a card counter, "Pass for me
+when I can't beat" and **Clear ghosting**. When a new version is published, open pages reload once
+so every device runs the same code.
 Devices meet through public MQTT relays (one on port 443), like eink-battleship; the host runs the
 game and each device only sees its own hand.
 
